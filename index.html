@@ -28,6 +28,7 @@ td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 .tot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:3px double var(--ink)}
 .rep h2,.rep p{text-align:center;margin:2px 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rr{display:grid;grid-template-columns:64px 1fr 1fr;gap:6px;align-items:center;margin:4px 0}.rr b{font-size:15px}.rr input{padding:9px 6px}
 @media print{header,nav,.noprint{display:none!important}body{background:#fff;color:#000;padding:0}:root{--ink:#000;--line:#999;--card:#fff;--mut:#333}}
 </style></head><body>
 <header><span id="ttl">হিসাব খাতা</span><span id="st"></span></header>
@@ -37,22 +38,28 @@ td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 const $=s=>document.querySelector(s),bn=n=>Number(n||0).toLocaleString('bn-BD'),today=()=>new Date().toISOString().slice(0,10);
 let D=JSON.parse(localStorage.getItem('hisab')||'null')||{income:[],expense:[],cats:{income:['সদস্য চাঁদা','অনুদান','অন্যান্য আয়'],expense:['অফিস খরচ','কল্যাণমূলক ব্যয়','অন্যান্য ব্যয়']},url:'',org:''};
 const save=()=>localStorage.setItem('hisab',JSON.stringify(D));
-let tab='income';
+let tab='income',mode='one';
 const T={income:['আয়','রশিদ নম্বর'],expense:['ব্যয়','ভাউচার নম্বর'],report:['রিপোর্ট'],set:['সেটিংস']};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function go(t){tab=t;render()}
+function go(t){tab=t;mode='one';render()}
 function render(){
  $('#ttl').textContent=D.org||'হিসাব খাতা';
  $('#nv').innerHTML=Object.keys(T).map(k=>`<a class="${k==tab?'on':''}" onclick="go('${k}')">${T[k][0]}</a>`).join('');
  const m=$('#m');
- if(tab=='income'||tab=='expense'){
+ if(tab=='income'&&mode=='range'){
+  m.innerHTML=`<button class=g style="margin-top:0" onclick="mode='one';render()">← একটি রশিদ এন্ট্রি</button>
+  <label>প্রথম তারিখ</label><input type=date id=d value="${today()}">
+  <div class=two><div><label>রশিদ নম্বর (শুরু)</label><input id=n1 inputmode=numeric></div><div><label>রশিদ নম্বর (শেষ)</label><input id=n2 inputmode=numeric></div></div>
+  <label>খাত</label><select id=c>${D.cats.income.map(c=>`<option>${esc(c)}</option>`).join('')}</select>
+  <button onclick="mk()">টেবিল তৈরি করুন</button><div id=tb></div>`;
+ }else if(tab=='income'||tab=='expense'){
   const t=tab,L=D[t].slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id).slice(0,40);
   m.innerHTML=`<label>তারিখ</label><input type=date id=d value="${today()}">
   <label>${T[t][1]}</label><input id=n>
   <label>খাত</label><select id=c>${D.cats[t].map(c=>`<option>${esc(c)}</option>`).join('')}</select>
   <label>টাকার পরিমাণ</label><input id=a type=number inputmode=decimal>
   <label>বিবরণ (ঐচ্ছিক)</label><input id=o>
-  <button onclick="add('${t}')">${T[t][0]} সংরক্ষণ করুন</button>
+  <button onclick="add('${t}')">${T[t][0]} সংরক্ষণ করুন</button>${t=='income'?`<button class=g onclick="mode='range';render()">একসাথে অনেক রশিদ (রেঞ্জ)</button>`:''}
   <h3>সাম্প্রতিক এন্ট্রি</h3>`+(L.length?L.map(r=>`<div class=row><div>${esc(r.cat)}<small>${r.date} · ${esc(r.no)} ${r.s?'· ব্যাকআপ হয়েছে':''}</small></div><div class="${t=='income'?'in':'ex'}">${bn(r.amount)}<button class=x onclick="del('${t}',${r.id})">✕</button></div></div>`).join(''):'<p>এখনো কোনো এন্ট্রি নেই। উপরের ফর্ম পূরণ করে প্রথম এন্ট্রি দিন।</p>');
  }else if(tab=='report'){
   const d=new Date(),f=new Date(d.getFullYear(),d.getMonth(),1).toISOString().slice(0,10);
@@ -92,6 +99,37 @@ function rep(){
  <h3>প্রাপ্তি</h3><table><tr><td>প্রারম্ভিক নগদ জের</td><td>${bn(oc)}</td></tr><tr><td>প্রারম্ভিক ব্যাংক জের</td><td>${bn(ob)}</td></tr>${tb(I)}<tr class=tot><td>মোট প্রাপ্তি</td><td>${bn(tr)}</td></tr></table>
  <h3>পরিশোধ</h3><table>${tb(X)}<tr><td>সমাপনী ব্যাংক জের</td><td>${bn(cb)}</td></tr><tr><td>সমাপনী নগদ জের</td><td>${bn(cc)}</td></tr><tr class=tot><td>মোট পরিশোধ</td><td>${bn(tp)}</td></tr></table>
  <button class=noprint onclick="print()">PDF সংরক্ষণ করুন</button>`;
+}
+function mk(){
+ const a=$('#n1').value.trim(),b=$('#n2').value.trim(),d=$('#d').value,x=parseInt(a),y=parseInt(b);
+ if(!d||isNaN(x)||isNaN(y)||y<x){alert('তারিখ এবং সঠিক রশিদ নম্বরের রেঞ্জ (শুরু ≤ শেষ) দিন।');return}
+ if(y-x>=500){alert('একবারে সর্বোচ্চ ৫০০টি রশিদ দেওয়া যাবে।');return}
+ const w=/^0/.test(a)?a.length:0;let h='<h3>টাকার পরিমাণ লিখুন</h3>';
+ for(let i=x;i<=y;i++)h+=`<div class=rr><b>${String(i).padStart(w,'0')}</b><input type=date value="${d}" onchange="cd(this)"><input type=number inputmode=decimal class=am placeholder="টাকা" enterkeyhint=next onkeydown="nx(event)"></div>`;
+ $('#tb').innerHTML=h+'<button onclick="sr()">সব সংরক্ষণ করুন</button>';
+}
+function cd(el){
+ if(!el.value)return;
+ const a=[...document.querySelectorAll('#tb .rr input[type=date]')];
+ for(let j=a.indexOf(el)+1;j<a.length;j++)a[j].value=el.value;
+}
+function nx(e){
+ if(e.key!='Enter')return;e.preventDefault();
+ const a=[...document.querySelectorAll('#tb .am')],n=a[a.indexOf(e.target)+1];if(n)n.focus();
+}
+function sr(){
+ const c=$('#c').value,out=[];
+ document.querySelectorAll('#tb .rr').forEach(r=>{
+  const amt=parseFloat(r.querySelector('.am').value);
+  if(amt>0)out.push({no:r.querySelector('b').textContent,date:r.querySelector('input[type=date]').value,amount:amt});
+ });
+ if(!out.length){alert('কোনো টাকার পরিমাণ দেওয়া হয়নি।');return}
+ if(out.some(o=>!o.date)){alert('কিছু ঘরে তারিখ নেই।');return}
+ const ex=out.filter(o=>D.income.some(r=>r.no===o.no)).map(o=>o.no);
+ if(ex.length&&!confirm('এই রশিদ নম্বর আগে থেকেই আছে: '+ex.slice(0,10).join(', ')+(ex.length>10?'...':'')+'\nতবুও সংরক্ষণ করবেন?'))return;
+ const t0=Date.now();
+ out.forEach((o,k)=>D.income.push({id:t0+k,date:o.date,no:o.no,cat:c,amount:o.amount,note:''}));
+ save();mode='one';render();sync();alert(bn(out.length)+'টি রশিদ সংরক্ষিত হয়েছে।');
 }
 let busy=false;
 async function sync(manual){
