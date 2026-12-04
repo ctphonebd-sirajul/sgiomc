@@ -38,15 +38,26 @@ td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 const $=s=>document.querySelector(s),bn=n=>Number(n||0).toLocaleString('bn-BD'),today=()=>new Date().toISOString().slice(0,10);
 let D=JSON.parse(localStorage.getItem('hisab')||'null')||{income:[],expense:[],cats:{income:['সদস্য চাঁদা','অনুদান','অন্যান্য আয়'],expense:['অফিস খরচ','কল্যাণমূলক ব্যয়','অন্যান্য ব্যয়']},url:'',org:''};
 const save=()=>localStorage.setItem('hisab',JSON.stringify(D));
-let tab='income',mode='one';
+let tab='income',mode='one',role=null,edit=null;
 const T={income:['আয়','রশিদ নম্বর'],expense:['ব্যয়','ভাউচার নম্বর'],report:['রিপোর্ট'],set:['সেটিংস']};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function go(t){tab=t;mode='one';render()}
+function go(t){tab=t;mode='one';edit=null;render()}
 function render(){
  $('#ttl').textContent=D.org||'হিসাব খাতা';
- $('#nv').innerHTML=Object.keys(T).map(k=>`<a class="${k==tab?'on':''}" onclick="go('${k}')">${T[k][0]}</a>`).join('');
+ if(!D.auth){$('#nv').innerHTML='';$('#st').textContent='';$('#m').innerHTML=`<h3>প্রথমবার সেটআপ</h3><p>অ্যাডমিন পাসওয়ার্ড দিন (কমপক্ষে ৪ অক্ষর)।</p><label>অ্যাডমিন পাসওয়ার্ড</label><input id=p1 type=password><label>আবার লিখুন</label><input id=p2 type=password><button onclick="setup()">সংরক্ষণ করুন</button>`;return}
+ if(!role){$('#nv').innerHTML='';$('#st').textContent='';$('#m').innerHTML=`<h3>লগইন</h3><label>পাসওয়ার্ড</label><input id=pw type=password onkeydown="if(event.key=='Enter')login()"><button onclick="login()">প্রবেশ করুন</button>`;return}
+ if(role!='a'&&tab=='set')tab='income';
+ $('#nv').innerHTML=Object.keys(T).filter(k=>role=='a'||k!='set').map(k=>`<a class="${k==tab?'on':''}" onclick="go('${k}')">${T[k][0]}</a>`).join('')+`<a onclick="out()">বের হন</a>`;
  const m=$('#m');
- if(tab=='income'&&mode=='range'){
+ if(edit){
+  const r=D[edit.t].find(x=>x.id==edit.id);if(!r){edit=null;return render()}
+  m.innerHTML=`<h3>এন্ট্রি সম্পাদনা</h3><label>তারিখ</label><input type=date id=d value="${r.date}">
+  <label>${T[edit.t][1]}</label><input id=n value="${esc(r.no)}">
+  <label>খাত</label><select id=c>${[...new Set([r.cat,...D.cats[edit.t]])].map(c=>`<option ${c==r.cat?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <label>টাকার পরিমাণ</label><input id=a type=number inputmode=decimal value="${r.amount}">
+  <label>বিবরণ</label><input id=o value="${esc(r.note)}">
+  <button onclick="upd()">পরিবর্তন সংরক্ষণ করুন</button><button class=g onclick="edit=null;render()">বাতিল</button>`;
+ }else if(tab=='income'&&mode=='range'){
   m.innerHTML=`<button class=g style="margin-top:0" onclick="mode='one';render()">← একটি রশিদ এন্ট্রি</button>
   <label>প্রথম তারিখ</label><input type=date id=d value="${today()}">
   <div class=two><div><label>রশিদ নম্বর (শুরু)</label><input id=n1 inputmode=numeric></div><div><label>রশিদ নম্বর (শেষ)</label><input id=n2 inputmode=numeric></div></div>
@@ -60,21 +71,27 @@ function render(){
   <label>টাকার পরিমাণ</label><input id=a type=number inputmode=decimal>
   <label>বিবরণ (ঐচ্ছিক)</label><input id=o>
   <button onclick="add('${t}')">${T[t][0]} সংরক্ষণ করুন</button>${t=='income'?`<button class=g onclick="mode='range';render()">একসাথে অনেক রশিদ (রেঞ্জ)</button>`:''}
-  <h3>সাম্প্রতিক এন্ট্রি</h3>`+(L.length?L.map(r=>`<div class=row><div>${esc(r.cat)}<small>${r.date} · ${esc(r.no)} ${r.s?'· ব্যাকআপ হয়েছে':''}</small></div><div class="${t=='income'?'in':'ex'}">${bn(r.amount)}<button class=x onclick="del('${t}',${r.id})">✕</button></div></div>`).join(''):'<p>এখনো কোনো এন্ট্রি নেই। উপরের ফর্ম পূরণ করে প্রথম এন্ট্রি দিন।</p>');
+  <h3>সাম্প্রতিক এন্ট্রি</h3>`+(L.length?L.map(r=>`<div class=row><div>${esc(r.cat)}<small>${r.date} · ${esc(r.no)} ${r.s?'· ব্যাকআপ হয়েছে':''}</small></div><div class="${t=='income'?'in':'ex'}">${bn(r.amount)}<button class=x onclick="ed('${t}',${r.id})">✎</button><button class=x onclick="del('${t}',${r.id})">✕</button></div></div>`).join(''):'<p>এখনো কোনো এন্ট্রি নেই। উপরের ফর্ম পূরণ করে প্রথম এন্ট্রি দিন।</p>');
  }else if(tab=='report'){
   const d=new Date(),f=new Date(d.getFullYear(),d.getMonth(),1).toISOString().slice(0,10);
   m.innerHTML=`<div class=noprint><div class=two><div><label>শুরুর তারিখ</label><input type=date id=f value="${f}"></div><div><label>শেষ তারিখ</label><input type=date id=e value="${today()}"></div></div>
   <div class=two><div><label>প্রারম্ভিক নগদ জের</label><input id=oc type=number inputmode=decimal value=0></div><div><label>প্রারম্ভিক ব্যাংক জের</label><input id=ob type=number inputmode=decimal value=0></div></div>
   <label>সমাপনী ব্যাংক জের</label><input id=cb type=number inputmode=decimal value=0>
+  ${role=='a'&&D.url?'<label>ডাটার উৎস</label><select id=src><option value=loc>এই ফোনের ডাটা</option><option value=sh>গুগোলশিট (সব ফোনের, রিয়েল টাইম)</option></select>':''}
   <button onclick="rep()">রিপোর্ট দেখুন</button></div><div id=r class=rep></div>`;
  }else{
   m.innerHTML=`<label>প্রতিষ্ঠানের নাম</label><input id=org value="${esc(D.org)}">
   <label>আয়ের খাত (প্রতি লাইনে একটি)</label><textarea id=ci rows=5>${esc(D.cats.income.join('\n'))}</textarea>
   <label>ব্যয়ের খাত (প্রতি লাইনে একটি)</label><textarea id=ce rows=5>${esc(D.cats.expense.join('\n'))}</textarea>
   <label>গুগোলশিট Web App URL</label><input id=u value="${esc(D.url)}" placeholder="https://script.google.com/macros/s/.../exec">
+  <label>ব্যাকআপ কী (Apps Script-এর KEY-এর সাথে মিলতে হবে)</label><input id=ky type=password value="${esc(D.key||'')}">
+  <h3>পাসওয়ার্ড (খালি রাখলে আগেরটাই থাকবে)</h3>
+  <label>নতুন অ্যাডমিন পাসওয়ার্ড</label><input id=pa type=password>
+  <label>এন্ট্রি-অপারেটরের পাসওয়ার্ড ${D.auth.e?'(সেট করা আছে)':'(এখনো সেট নেই)'}</label><input id=pe type=password>
+  <label>সম্পাদনা/মোছার পাসওয়ার্ড ${D.auth.x?'(সেট করা আছে)':'(এখনো সেট নেই)'}</label><input id=px type=password>
   <button onclick="cfg()">সেটিংস সংরক্ষণ করুন</button><button class=g onclick="sync(true)">এখনই ব্যাকআপ নিন</button>`;
  }
- const p=[...D.income,...D.expense].filter(r=>!r.s).length;
+ const p=[...D.income,...D.expense].filter(r=>!r.s).length+(D.del||[]).length;
  $('#st').textContent=p?`${bn(p)}টি ব্যাকআপ বাকি`:(D.url?'ব্যাকআপ সম্পন্ন':'');
 }
 function add(t){
@@ -82,20 +99,25 @@ function add(t){
  if(!r.date||!r.no||!(r.amount>0)){alert('তারিখ, '+T[t][1]+' ও টাকার পরিমাণ দিন।');return}
  D[t].push(r);save();render();sync();
 }
-function del(t,id){if(confirm('এন্ট্রিটি মুছবেন? (গুগোলশিটের কপি মুছবে না)')){D[t]=D[t].filter(r=>r.id!=id);save();render()}}
-function cfg(){
+async function del(t,id){if(!await perm())return;if(confirm('এন্ট্রিটি মুছবেন?')){const x=D[t].find(r=>r.id==id);if(x&&x.s)(D.del=D.del||[]).push({t,id});D[t]=D[t].filter(r=>r.id!=id);save();render();sync()}}
+async function cfg(){
+ const q=async(id,k)=>{const v=$(id).value;if(v){if(v.length<4){alert('পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।');throw 0}D.auth[k]=await H(v)}};
+ try{await q('#pa','a');await q('#pe','e');await q('#px','x')}catch(e){return}
+ D.key=$('#ky').value.trim();
  D.org=$('#org').value.trim();D.url=$('#u').value.trim();
  const l=s=>s.split('\n').map(x=>x.trim()).filter(Boolean);
  D.cats.income=l($('#ci').value);D.cats.expense=l($('#ce').value);save();render();sync();alert('সংরক্ষিত হয়েছে।');
 }
-function rep(){
+async function rep(){
+ let src=D;
+ if(role=='a'&&$('#src')&&$('#src').value=='sh'){src=await pull();if(!src)return}
  const f=$('#f').value,e=$('#e').value,oc=+$('#oc').value,ob=+$('#ob').value,cb=+$('#cb').value;
- const g=t=>{const o={};D[t].filter(r=>r.date>=f&&r.date<=e).forEach(r=>o[r.cat]=(o[r.cat]||0)+r.amount);return o};
+ const g=t=>{const o={};src[t].filter(r=>r.date>=f&&r.date<=e).forEach(r=>o[r.cat]=(o[r.cat]||0)+r.amount);return o};
  const I=g('income'),X=g('expense'),sum=o=>Object.values(o).reduce((a,b)=>a+b,0);
  const ti=sum(I),tx=sum(X),cc=oc+ob+ti-tx-cb,tr=oc+ob+ti,tp=tx+cb+cc;
  const tb=(o)=>Object.entries(o).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${bn(v)}</td></tr>`).join('');
  const fd=s=>new Date(s).toLocaleDateString('bn-BD',{day:'numeric',month:'long',year:'numeric'});
- $('#r').innerHTML=`<h2>${esc(D.org||'প্রাপ্তি ও পরিশোধ হিসাব')}</h2><p>প্রাপ্তি ও পরিশোধ হিসাব</p><p>${fd(f)} থেকে ${fd(e)}</p>
+ $('#r').innerHTML=`<h2>${esc(D.org||'প্রাপ্তি ও পরিশোধ হিসাব')}</h2><p>প্রাপ্তি ও পরিশোধ হিসাব</p><p>${fd(f)} থেকে ${fd(e)}</p>${src!==D?'<p>(গুগোলশিটের ডাটা থেকে)</p>':''}
  <h3>প্রাপ্তি</h3><table><tr><td>প্রারম্ভিক নগদ জের</td><td>${bn(oc)}</td></tr><tr><td>প্রারম্ভিক ব্যাংক জের</td><td>${bn(ob)}</td></tr>${tb(I)}<tr class=tot><td>মোট প্রাপ্তি</td><td>${bn(tr)}</td></tr></table>
  <h3>পরিশোধ</h3><table>${tb(X)}<tr><td>সমাপনী ব্যাংক জের</td><td>${bn(cb)}</td></tr><tr><td>সমাপনী নগদ জের</td><td>${bn(cc)}</td></tr><tr class=tot><td>মোট পরিশোধ</td><td>${bn(tp)}</td></tr></table>
  <button class=noprint onclick="print()">PDF সংরক্ষণ করুন</button>`;
@@ -131,15 +153,51 @@ function sr(){
  out.forEach((o,k)=>D.income.push({id:t0+k,date:o.date,no:o.no,cat:c,amount:o.amount,note:''}));
  save();mode='one';render();sync();alert(bn(out.length)+'টি রশিদ সংরক্ষিত হয়েছে।');
 }
+async function H(p){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode((D.salt||'')+p));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function setup(){
+ const a=$('#p1').value;
+ if(a.length<4||a!=$('#p2').value){alert('পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে এবং দুটি ঘর মিলতে হবে।');return}
+ D.salt=Math.random().toString(36).slice(2);D.auth={a:await H(a)};role='a';save();render();
+}
+async function login(){
+ const h=await H($('#pw').value);
+ if(h==D.auth.a)role='a';else if(D.auth.e&&h==D.auth.e)role='e';else{alert('পাসওয়ার্ড ভুল।');return}
+ tab='income';render();
+}
+function out(){role=null;edit=null;mode='one';render()}
+async function perm(){
+ if(role=='a')return true;
+ const p=prompt('সম্পাদনা/মোছার পাসওয়ার্ড দিন');if(!p)return false;
+ const h=await H(p);if(h==D.auth.a||(D.auth.x&&h==D.auth.x))return true;
+ alert('পাসওয়ার্ড ভুল।');return false;
+}
+async function ed(t,id){if(await perm()){edit={t,id};render()}}
+function upd(){
+ const r=D[edit.t].find(x=>x.id==edit.id),a=parseFloat($('#a').value),n=$('#n').value.trim(),d=$('#d').value;
+ if(!d||!n||!(a>0)){alert('তারিখ, নম্বর ও টাকার পরিমাণ দিন।');return}
+ Object.assign(r,{date:d,no:n,cat:$('#c').value,amount:a,note:$('#o').value.trim(),s:0});
+ edit=null;save();render();sync();
+}
+async function pull(){
+ if(!D.url){alert('সেটিংসে গুগোলশিটের URL দিন।');return null}
+ if(!navigator.onLine){alert('ইন্টারনেট সংযোগ নেই।');return null}
+ await sync();
+ const n=[...D.income,...D.expense].filter(r=>!r.s).length+(D.del||[]).length;
+ if(n&&!confirm(bn(n)+'টি পরিবর্তনের ব্যাকআপ এখনো হয়নি, তাই রিপোর্টে বাদ থাকবে। তবুও দেখবেন?'))return null;
+ try{
+  const r=await fetch(D.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({a:'all',key:D.key||''})});
+  const j=await r.json();if(!j.income||!j.expense)throw 0;return j;
+ }catch(e){alert('গুগোলশিট থেকে ডাটা আনা যায়নি। URL, কী এবং Apps Script-এর নতুন ভার্সন ঠিক আছে কিনা দেখুন।');return null}
+}
 let busy=false;
 async function sync(manual){
  if(!D.url||busy)return;
  if(!navigator.onLine){if(manual)alert('ইন্টারনেট সংযোগ নেই।');return}
- const p={income:D.income.filter(r=>!r.s),expense:D.expense.filter(r=>!r.s)};
- if(!p.income.length&&!p.expense.length){if(manual)alert('সব এন্ট্রির ব্যাকআপ আগেই হয়ে গেছে।');return}
+ const p={income:D.income.filter(r=>!r.s),expense:D.expense.filter(r=>!r.s),del:(D.del||[]).slice()};
+ if(!p.income.length&&!p.expense.length&&!p.del.length){if(manual)alert('সব এন্ট্রির ব্যাকআপ আগেই হয়ে গেছে।');return}
  busy=true;
- try{const r=await fetch(D.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(p)});
-  if(r.ok){[...p.income,...p.expense].forEach(x=>x.s=1);save();render();if(manual)alert('ব্যাকআপ সম্পন্ন।')}else throw 0}
+ try{const r=await fetch(D.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({...p,key:D.key||''})});
+  if(r.ok&&(await r.text()).trim()=='ok'){[...p.income,...p.expense].forEach(x=>x.s=1);D.del=(D.del||[]).filter(x=>!p.del.includes(x));save();render();if(manual)alert('ব্যাকআপ সম্পন্ন।')}else throw 0}
  catch(e){if(manual)alert('ব্যাকআপ হয়নি। URL ঠিক আছে কিনা দেখুন।')}
  busy=false;
 }
