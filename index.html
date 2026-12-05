@@ -29,6 +29,7 @@ td{padding:6px 0;border-bottom:1px solid var(--line)}td:last-child{text-align:ri
 .rep h2,.rep p{text-align:center;margin:2px 0}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .rr{display:grid;grid-template-columns:64px 1fr 1fr;gap:6px;align-items:center;margin:4px 0}.rr b{font-size:15px}.rr input{padding:9px 6px}
+.lt td,.lt th{padding:5px 4px;font-size:14px;text-align:left}.lt td:last-child,.lt th:last-child{text-align:right}.lt th{border-bottom:2px solid var(--ink)}.lt td:first-child{width:36px}
 @media print{header,nav,.noprint{display:none!important}body{background:#fff;color:#000;padding:0}:root{--ink:#000;--line:#999;--card:#fff;--mut:#333}}
 </style></head><body>
 <header><span id="ttl">হিসাব খাতা</span><span id="st"></span></header>
@@ -78,7 +79,9 @@ function render(){
   <div class=two><div><label>প্রারম্ভিক নগদ জের</label><input id=oc type=number inputmode=decimal value=0></div><div><label>প্রারম্ভিক ব্যাংক জের</label><input id=ob type=number inputmode=decimal value=0></div></div>
   <label>সমাপনী ব্যাংক জের</label><input id=cb type=number inputmode=decimal value=0>
   ${role=='a'&&D.url?'<label>ডাটার উৎস</label><select id=src><option value=loc>এই ফোনের ডাটা</option><option value=sh>গুগোলশিট (সব ফোনের, রিয়েল টাইম)</option></select>':''}
-  <button onclick="rep()">রিপোর্ট দেখুন</button></div><div id=r class=rep></div>`;
+  <button onclick="rep()">রিপোর্ট দেখুন</button>
+  <label>এন্ট্রির তালিকা প্রিন্ট করতে ধরন বেছে নিন</label><select id=lt><option value=income>আয় (রশিদের তালিকা)</option><option value=expense>ব্যয় (ভাউচারের তালিকা)</option></select>
+  <button class=g onclick="lst()">তালিকা দেখুন ও প্রিন্ট করুন</button></div><div id=r class=rep></div>`;
  }else{
   m.innerHTML=`<label>প্রতিষ্ঠানের নাম</label><input id=org value="${esc(D.org)}">
   <label>আয়ের খাত (প্রতি লাইনে একটি)</label><textarea id=ci rows=5>${esc(D.cats.income.join('\n'))}</textarea>
@@ -188,6 +191,18 @@ async function pull(){
   const r=await fetch(D.url,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({a:'all',key:D.key||''})});
   const j=await r.json();if(!j.income||!j.expense)throw 0;return j;
  }catch(e){alert('গুগোলশিট থেকে ডাটা আনা যায়নি। URL, কী এবং Apps Script-এর নতুন ভার্সন ঠিক আছে কিনা দেখুন।');return null}
+}
+async function lst(){
+ let src=D;
+ if(role=='a'&&$('#src')&&$('#src').value=='sh'){src=await pull();if(!src)return}
+ const f=$('#f').value,e=$('#e').value,t=$('#lt').value;
+ if(!f||!e){alert('শুরু ও শেষ তারিখ দিন।');return}
+ const L=src[t].filter(r=>r.date>=f&&r.date<=e).sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}));
+ const fd=s=>new Date(s).toLocaleDateString('bn-BD',{day:'numeric',month:'long',year:'numeric'}),sd=s=>new Date(s).toLocaleDateString('bn-BD');
+ const tot=L.reduce((a,r)=>a+r.amount,0),inc=t=='income';
+ $('#r').innerHTML=`<h2>${esc(D.org||'')}</h2><p>${inc?'আয়ের রশিদের তালিকা':'ব্যয়ের ভাউচারের তালিকা'}</p><p>${fd(f)} থেকে ${fd(e)}</p>${src!==D?'<p>(গুগোলশিটের ডাটা থেকে)</p>':''}`+
+ (L.length?`<table class=lt><thead><tr><th>ক্রম</th><th>তারিখ</th><th>${inc?'রশিদ নং':'ভাউচার নং'}</th><th>খাত</th><th>টাকা</th></tr></thead><tbody>${L.map((r,i)=>`<tr><td>${bn(i+1)}</td><td>${sd(r.date)}</td><td>${esc(r.no)}</td><td>${esc(r.cat)}</td><td>${bn(r.amount)}</td></tr>`).join('')}</tbody><tfoot><tr class=tot><td colspan=4>মোট (${bn(L.length)}টি)</td><td>${bn(tot)}</td></tr></tfoot></table>
+ <button class=noprint onclick="print()">প্রিন্ট / PDF সংরক্ষণ করুন</button>`:'<p>এই সময়ে কোনো এন্ট্রি নেই।</p>');
 }
 let busy=false;
 async function sync(manual){
